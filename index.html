@@ -37,6 +37,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 <dialog id=modal><h2>WhatsApp complaint</h2><p id=notice></p><textarea readonly rows=10 id=message></textarea><p>Copy text only. Media stays separate.</p><div class=row><button id=copy class=primary>Copy text</button><button id=closeBtn>Done</button></div></dialog><div hidden id=toast role=status></div>
 <script>
 const $=id=>document.getElementById(id), ist=()=>new Date(Date.now()+19800000).toISOString().slice(0,16)
+const SUPABASE_URL='',SUPABASE_KEY='',SYNC_ENABLED=false,SYNC_TIMEOUT_MS=15000
 let file,locationText='',db,rows=[],matches=[],timer,urls=[],previewUrl
 function alertBox(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,5000)}
 const request=indexedDB.open('TrafficEyeLocal',1)
@@ -65,14 +66,14 @@ $('closeBtn').onclick=()=>$('modal').close()
 $('report').onsubmit=async e=>{e.preventDefault();if(!file)return alertBox('Choose a photo first.')
 let r={id:'TE-'+Date.now(),kind:$('kind').value,when,source,saved:ist(),area:$('area').value,land:'',gps:locationText,plate:'',status:'Pending',name:file.name,file}
 $('save').disabled=true
-try{await storage('add',r);$('report').reset();generation++;gps();file=null;URL.revokeObjectURL(previewUrl);$('preview').replaceChildren();$('details').hidden=true;$('action').textContent='Open camera';$('day').value=r.when.slice(0,10);$('filter').value='';alertBox('Report saved locally · '+r.area)}catch{alertBox('Could not save. Check browser storage or try a smaller file.')}finally{$('save').disabled=false}}
+try{try{await storage('add',r)}catch{alertBox('Could not save. Check browser storage or try a smaller file.');return}let sync={state:'local',report:'none',media:'none',at:ist()},syncStored=false;try{sync=await syncReport(r);if(sync.state!=='local'){try{await storage('put',{...r,sync});syncStored=true}catch(e){syncStored=false}}}catch(e){sync={state:'unknown',report:'unknown',media:'none',at:ist(),reason:'unexpected'}}try{$('report').reset();generation++;gps();file=null;URL.revokeObjectURL(previewUrl);$('preview').replaceChildren();$('details').hidden=true;$('action').textContent='Open camera';$('day').value=r.when.slice(0,10);$('filter').value=''}catch(e){}let msg=syncMessage(sync,r.area);if(sync.state!=='local'&&!syncStored)msg+=' \u00b7 sync status could not be recorded locally';alertBox(msg)}finally{$('save').disabled=false}}
 function tab(review){$('portal').hidden=$('links').hidden=$('more').hidden=review;$('newTab').hidden=!review;$('review').hidden=review;$('awareness').hidden=review;$('heading').hidden=!review;$('dashboard').hidden=!review;$('report').hidden=review;$('heading').textContent=review?'Review reports':'Report a violation';$('review').classList.toggle('active',review);$('newTab').classList.toggle('active',!review)}
 $('newTab').onclick=()=>tab(false)
 $('review').onclick=async()=>{try{rows=(await storage('getAll')).reverse();let old=$('filter').value;$('filter').replaceChildren(new Option('All districts',''),...[...new Set(rows.map(r=>r.area))].sort().map(a=>new Option(a,a)));$('filter').value=old;render();tab(true)}catch{alertBox('Could not read local reports.')}}
 $('day').onchange=$('filter').onchange=render
 function render(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];matches=rows.filter(r=>r.when.startsWith($('day').value)&&(!$('filter').value||r.area===$('filter').value));$('list').replaceChildren();$('zip').disabled=$('csv').disabled=!matches.length;$('count').textContent=matches.length?matches.length+' matching · '+matches.filter(r=>r.status==='Pending').length+' pending':'No matching reports. Add a sample report or change filters.'
 for(let r of matches){let card=document.createElement('article');card.innerHTML='<h4></h4><h2></h2><p></p><div class=row><select aria-label="Review status"><option>Pending</option><option>Reviewed</option><option>Needs evidence</option></select><button>Complaint</button></div><details><summary>View evidence</summary></details>'
-let [ref,title,info,controls,details]=card.children;ref.textContent=r.id;title.textContent=r.kind+' · '+r.area;info.textContent=[r.plate,r.land,r.gps,(r.source||'Incident')+' '+r.when.replace('T',' ')+' IST','Saved '+r.saved.replace('T',' ')+' IST'].filter(Boolean).join(' · ')
+let [ref,title,info,controls,details]=card.children;ref.textContent=r.id;title.textContent=r.kind+' · '+r.area;info.textContent=[r.plate,r.land,r.gps,(r.source||'Incident')+' '+r.when.replace('T',' ')+' IST','Saved '+r.saved.replace('T',' ')+' IST',r.sync?syncLabel(r.sync):''].filter(Boolean).join(' · ')
 let [status,btn]=controls.children;status.value=r.status;status.onchange=async()=>{let next={...r,status:status.value};try{await storage('put',next);Object.assign(r,next);render()}catch{status.value=r.status;alertBox('Status could not be saved.')}};btn.onclick=()=>complaint(r);details.ontoggle=()=>{if(details.open&&details.children.length===1){let url=URL.createObjectURL(r.file),a=document.createElement('a');urls.push(url);a.href=url;a.download=r.name;a.textContent='Download '+r.name;details.append(media(r.file,url),a)}};$('list').append(card)}}
 function download(blob,ext){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='TrafficEye-'+($('day').value||'all')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function filename(r){return r.id+'_'+r.name.replace(/[\\/:*?"<>|]/g,'_')}
@@ -85,4 +86,77 @@ $('zip').textContent='Preparing…';$('zip').disabled=true;$('day').disabled=$('
 try{for(let r of reports){let crc=-1;for await(let chunk of r.file.stream())for(let b of chunk)crc=table[(crc^b)&255]^(crc>>>8)
 let name=new TextEncoder().encode(filename(r)),n=r.file.size,fields=[20,2048,0,0,33,[~crc],[n],[n],name.length,0],local=bytes([0x04034b50],...fields),entry=bytes([0x02014b50],20,...fields,0,0,0,[0],[offset]);parts.push(local,name,r.file);central.push(entry,name);offset+=local.length+name.length+n;size+=entry.length+name.length}
 download(new Blob([...parts,...central,bytes([0x06054b50],0,0,reports.length,reports.length,[size],[offset],0)],{type:'application/zip'}),'zip')}catch{alertBox('ZIP unavailable. Download individual originals under View evidence.')}finally{$('zip').textContent='Media ZIP';$('zip').disabled=!matches.length;$('day').disabled=$('filter').disabled=false}}
+
+/* ---- Supabase sync (Step 6a, local only) -------------------------------
+   SYNC_ENABLED stays false and SUPABASE_URL / SUPABASE_KEY stay empty:
+   nothing is sent anywhere until you fill them and flip the flag.
+   Plain fetch only (no library). No automatic retries, no deletions.
+   States: local | synced | partial | failed | unknown
+   ---------------------------------------------------------------------- */
+const UPLOAD_MIME={'image/jpeg':'jpg','image/jpg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'}
+const IMG_MAX=2097152, VID_MAX=10485760
+
+function teUid(){try{return crypto.randomUUID()}catch(e){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&0x3|0x8)).toString(16)})}}
+function deviceId(){let k='te-device-id',v='';try{v=localStorage.getItem(k)||''}catch(e){}if(!v){v=teUid();try{localStorage.setItem(k,v)}catch(e){}}return v}
+function syncLabel(s){return ({local:'Sync: local only',synced:'Sync: complete',partial:'Sync: partial',failed:'Sync: failed',unknown:'Sync: unknown'})[s.state]||('Sync: '+s.state)}
+function syncMessage(s,area){
+  if(s.state==='local')return 'Report saved locally · '+area
+  if(s.state==='synced')return 'Report saved locally and synced to the server · '+area
+  if(s.state==='partial')return 'Report saved locally · report sent but media '+(s.media==='unknown'?'upload outcome unknown (no retry)':'upload rejected')+' · '+area
+  if(s.state==='failed')return 'Report saved locally · not synced'+(s.reason?' ('+s.reason+')':'')+' · '+area
+  return 'Report saved locally · server outcome unknown (it may or may not have been stored) · no automatic retry · '+area
+}
+/* 2xx = ok · 4xx except 408 = confirmed rejection · everything else = unknown */
+function statusOutcome(s){if(s>=200&&s<300)return'ok';if(s>=400&&s<500&&s!==408)return'rejected';return'unknown'}
+async function fetchTimeout(url,opts,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{...opts,signal:c.signal});let body='';try{body=await r.text()}catch(e){}return{status:r.status,body}}catch(e){return{error:(e&&e.name)||'network'}}finally{clearTimeout(t)}}
+
+/* Build a SEPARATE upload copy for large images (original file stays untouched in IndexedDB). */
+async function prepareUpload(f){
+  const mime=(f.type||'').toLowerCase(),ext=UPLOAD_MIME[mime]
+  if(!ext)return {rejected:'unsupported-type'}
+  if(mime.indexOf('video/')===0){
+    if(f.size>VID_MAX)return {rejected:'video-too-large'}
+    return {blob:f,mime:mime,ext:ext}
+  }
+  if(f.size<=IMG_MAX)return {blob:f,mime:mime,ext:ext}
+  let url=''
+  try{
+    const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;url=URL.createObjectURL(f);i.src=url})
+    let scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight))
+    for(let round=0;round<4;round++){
+      const w=Math.max(1,Math.round(img.naturalWidth*scale)),h=Math.max(1,Math.round(img.naturalHeight*scale))
+      const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h)
+      for(let q=0.9;q>=0.5;q-=0.1){
+        const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',q))
+        if(blob&&blob.size<=IMG_MAX){URL.revokeObjectURL(url);return {blob:blob,mime:'image/jpeg',ext:'jpg'}}
+      }
+      scale*=0.6
+    }
+    URL.revokeObjectURL(url);url=''
+    return {rejected:'photo-too-large'}
+  }catch(e){if(url)URL.revokeObjectURL(url);return {rejected:'compress-failed'}}
+}
+
+async function syncReport(r){
+  const base=String(SUPABASE_URL||'').replace(/\/+$/,''),key=SUPABASE_KEY||''
+  const s={state:'local',report:'none',media:'none',at:ist()}
+  if(!SYNC_ENABLED||!base||!key)return s
+  try{
+    const up=await prepareUpload(r.file)
+    if(up.rejected)return Object.assign(s,{state:'failed',reason:up.rejected})
+    const mediaPath=r.id+'/'+teUid()+'.'+up.ext
+    const row={id:r.id,kind:r.kind,when_ist:r.when,source:r.source||'',saved_ist:r.saved,area:r.area,landmark:r.land||'',gps:r.gps||'',plate:r.plate||'',status:'Pending',media_name:r.name,media_path:mediaPath,media_type:up.mime,device_id:deviceId()}
+    const ins=await fetchTimeout(base+'/rest/v1/reports',{method:'POST',headers:{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)},SYNC_TIMEOUT_MS)
+    if(ins.error)return Object.assign(s,{state:'unknown',report:'unknown',reason:ins.error,media_path:mediaPath})
+    const o1=statusOutcome(ins.status)
+    if(o1==='rejected')return Object.assign(s,{state:'failed',report:'rejected',reason:'HTTP '+ins.status,media_path:mediaPath})
+    if(o1==='unknown')return Object.assign(s,{state:'unknown',report:'unknown',reason:'HTTP '+ins.status,media_path:mediaPath})
+    const upRes=await fetchTimeout(base+'/storage/v1/object/report-media/'+mediaPath,{method:'POST',headers:{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':up.mime,'x-upsert':'false'},body:up.blob},SYNC_TIMEOUT_MS)
+    if(upRes.error)return Object.assign(s,{state:'partial',report:'created',media:'unknown',reason:upRes.error,media_path:mediaPath})
+    const o2=statusOutcome(upRes.status)
+    if(o2==='ok')return Object.assign(s,{state:'synced',report:'created',media:'uploaded',media_path:mediaPath})
+    if(o2==='rejected')return Object.assign(s,{state:'partial',report:'created',media:'rejected',reason:'HTTP '+upRes.status,media_path:mediaPath})
+    return Object.assign(s,{state:'partial',report:'created',media:'unknown',reason:'HTTP '+upRes.status,media_path:mediaPath})
+  }catch(e){return Object.assign(s,{state:'unknown',reason:'unexpected'})}
+}
 </script></html>
