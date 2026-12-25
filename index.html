@@ -19,7 +19,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 .oAuditBox{font-size:12px;font-family:ui-monospace,monospace;margin-top:4px;word-break:break-word}
 #ownerLogin{max-width:420px}
 </style><div class=bar><div>Telangana · 33 districts <span>English</span></div></div><header><svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#006e61"/><path d="M4 20Q20 -1 36 20Q20 41 4 20" fill="white"/><circle cx="20" cy="20" r="8" fill="#103347"/><circle cx="22" cy="18" r="3" fill="#83efd1"/></svg><strong>Traffic Eye<span>Citizen road safety portal</span></strong><button id=review>My reports</button><button hidden id=newTab>New report</button><button id=ownerTab>Owner</button></header>
-<div class=links id=links><div><a href="#report">Report</a><a href="#tips">Road safety</a><a href="#guide">Evidence</a><a href="#faq">FAQs</a></div></div><main><div class=portal id=portal><form id=report><h2 class=title>Report a traffic violation</h2><small>GPS is required. Selecting a file requests your current location and shares coordinates with BigDataCloud to find the area. </small><div class=warning>Never capture while driving. Use sample media only.</div>
+<div class=links id=links><div><a href="#report">Report</a><a href="#tips">Road safety</a><a href="#guide">Evidence</a><a href="#faq">FAQs</a></div></div><main><div class=portal id=portal><form id=report><h2 class=title>Report a traffic violation</h2><small>GPS is required. Selecting a file requests your current location. </small><div class=warning>Never capture while driving. Use sample media only.</div>
 <div class=hero><b>TELANGANA · LOCAL DEMO</b>
 <div id=preview></div><div id=stamp></div>
 <button type=button id=shoot><svg viewBox="0 0 48 48" stroke="currentColor" stroke-width="3" fill="none"><path d="M6 14H14L18 8H30L34 14H42Q45 14 45 18V37Q45 40 41 40H7Q3 40 3 36V18Q3 14 6 14Z"/><circle cx="24" cy="26" r="9"/></svg><span id=action>Open camera</span></button>
@@ -42,7 +42,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 <div class=lower><article id=guide><h2>What should the evidence show?</h2><p><strong>Wrong-side driving</strong>Include the vehicle and a road arrow or sign showing the permitted direction.</p><p><strong>Red light violation</strong>A video should show the red signal and the vehicle crossing the stop line in one continuous shot.</p><p><strong>Illegal parking</strong>Show the parked vehicle and the nearby restriction in the same frame.</p><p><strong>No helmet</strong>Show the rider or passenger and the vehicle. Never follow someone to get a closer shot.</p></article>
 <article id=faq><h2>Frequently asked questions</h2>
 <details open><summary>Will this report generate a challan?</summary><p>No. This demo saves sample reports locally and syncs them to the server. It does not contact the police or issue fines.</p></details>
-<details><summary>Why is location required?</summary><p>Allow location to submit. Check the selected district. The device area is approximate. Coordinates show your current position, which may differ from where a file was recorded.</p></details>
+<details><summary>Why is location required?</summary><p>Allow location to submit. Check the selected district. Coordinates show your current position, which may differ from where a file was recorded.</p></details>
 <details><summary>Why does the photo show a time?</summary><p>The preview shows when your browser received the photo in Indian Standard Time. Gallery files show the time added, which may differ from the incident time. The original file stays unchanged.</p></details>
 <details><summary>How do I download my records?</summary><p>Open My reports and filter by date and district. Download the CSV for report details and the ZIP for original media. Clearing browser data can erase saved reports.</p></details>
 <details><summary>Where can I check an existing challan?</summary><p>Use the separate <a href="https://echallan.tspolice.gov.in/publicview/">Telangana Police e-Challan portal</a>. Traffic Eye has no connection to your challan records.</p></details></article></div></div>
@@ -94,25 +94,15 @@ for(let i=0;i<6;i++)controls[i].onclick=()=>slide(i)
 $('pause').onclick=()=>{paused=!paused;mark()};poster.onscroll=mark;mark()
 setInterval(()=>{if(!paused&&!document.hidden&&poster.clientWidth&&!poster.matches(':hover'))slide((index+1)%6)},6500)
 let when='',source='',generation=0,geoSeq=0
-let locality='',locating=false,geoTimer
-function stamp(){ $('stamp').textContent=source+' · '+when.replace('T',' ')+' IST'+(locationText?' | '+(locality?locality+' · ':'')+'current device coordinates: '+locationText+' (not proof of photo location)':'') }
+let locating=false,geoTimer
+function stamp(){ $('stamp').textContent=source+' · '+when.replace('T',' ')+' IST'+(locationText?' | current device coordinates: '+locationText+' (not proof of photo location)':'') }
 function media(f,url){let el=document.createElement(f.type.startsWith('video/')?'video':'img');el.controls=true;el.playsInline=true;el.onerror=()=>el.replaceWith('Preview unavailable for this format. Original retained.');el.src=url;return el}
 function mediaWrap(f,url){let w=document.createElement('div');w.className='mediaBox';w.append(media(f,url));return w}
 $('shoot').onclick=()=>$('camera').click();$('browse').onclick=()=>$('gallery').click()
 $('gallery').onchange=$('camera').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;if(!/^(image|video)\//.test(f.type)||!f.size||f.size>100000000)return alertBox('Choose a nonempty photo or video up to 100 MB.');generation++;gps();file=f;source=e.target.id==='camera'?'Captured':'Added';when=ist();stamp();URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(f);$('preview').replaceChildren(mediaWrap(f,previewUrl));$('details').hidden=false;$('action').textContent='Retake photo';requestLocation()}
-function gps(s=''){if(!s){clearTimeout(geoTimer);geoSeq++;locality='';locating=false;$('geoStatus').textContent=''}locationText=s;$('geo').textContent=s?'Remove coordinates':'Retry GPS location';stamp();drawGeo()}
-function geoTag(){let t=document.createElement('div');t.className='geoTag';t.textContent=locality+'\nCurrent device coordinates: '+locationText+' · not proof of where the photo was taken';return t}
+function gps(s=''){if(!s){clearTimeout(geoTimer);geoSeq++;locating=false;$('geoStatus').textContent=''}locationText=s;$('geo').textContent=s?'Remove coordinates':'Retry GPS location';stamp();drawGeo()}
+function geoTag(){let t=document.createElement('div');t.className='geoTag';t.textContent='Current device coordinates: '+locationText+' · not proof of where the photo was taken';return t}
 function drawGeo(){let p=$('preview');p.querySelectorAll('.geoTag').forEach(x=>x.remove());let b=p.querySelector('.mediaBox');if(locationText&&b)b.append(geoTag())}
-async function lookupArea(c){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000)
-  try{
-    const params=new URLSearchParams({latitude:c.latitude.toFixed(5),longitude:c.longitude.toFixed(5),localityLanguage:'en'})
-    const res=await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?'+params,{signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit'})
-    if(!res.ok)return ''
-    const d=await res.json()
-    return [...new Set([d.locality,d.city].filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].join(', ').slice(0,120)
-  }catch{return ''}finally{clearTimeout(timer)}
-}
 function requestLocation(){
   gps()
   const key=++geoSeq,notice=$('geoStatus')
@@ -130,16 +120,7 @@ function requestLocation(){
     locating=false
     const point=c.latitude.toFixed(5)+', '+c.longitude.toFixed(5)
     gps(point)
-    notice.textContent='Location ready. You can submit now. Looking up the area…'
-    function finish(name){
-      if(key!==geoSeq)return
-      clearTimeout(geoTimer)
-      locality=name
-      gps(point)
-      notice.textContent=name?'Location ready.':'Location ready. Area name unavailable.'
-    }
-    geoTimer=setTimeout(()=>finish(''),6000)
-    lookupArea(c).then(finish,()=>finish(''))
+    notice.textContent='Coordinates ready.'
   }
   function attempt(precise){
     if(key!==geoSeq||!locating)return
@@ -159,7 +140,7 @@ function complaint(r){$('notice').textContent='Saved locally · '+r.id+' · Not 
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);$('notice').textContent='Copied to clipboard.'}catch{$('message').select();$('notice').textContent='Text selected. Use your device’s Copy command.'}}
 $('closeBtn').onclick=()=>$('modal').close()
 $('report').onsubmit=async e=>{e.preventDefault();if(!file)return alertBox('Choose a photo first.');if(!locationText)return alertBox(locating?'Finding location. Please wait.':'GPS is required. Tap Retry GPS location.')
-let r={id:'TE-'+Date.now(),kind:$('kind').value,when,source,saved:ist(),area:$('area').value,land:locality,gps:locationText,plate:'',status:'Pending',name:file.name,file}
+let r={id:'TE-'+Date.now(),kind:$('kind').value,when,source,saved:ist(),area:$('area').value,land:'',gps:locationText,plate:'',status:'Pending',name:file.name,file}
 $('save').disabled=true
 try{try{await storage('add',r)}catch{alertBox('Could not save. Check browser storage or try a smaller file.');return}let sync={state:'local',report:'none',media:'none',at:ist()},syncStored=false;try{sync=await syncReport(r);if(sync.state!=='local'){try{await storage('put',{...r,sync});syncStored=true}catch(e){syncStored=false}}}catch(e){sync={state:'unknown',report:'unknown',media:'none',at:ist(),reason:'unexpected'}}try{$('report').reset();generation++;gps();file=null;URL.revokeObjectURL(previewUrl);$('preview').replaceChildren();$('details').hidden=true;$('action').textContent='Open camera';$('day').value=r.when.slice(0,10);$('filter').value=''}catch(e){}let msg=syncMessage(sync,r.area);if(sync.state!=='local'&&!syncStored)msg+=' \u00b7 sync status could not be recorded locally';alertBox(msg)}finally{$('save').disabled=false}}
 function tab(review){$('ownerView').hidden=true;$('portal').hidden=$('links').hidden=$('more').hidden=review;$('newTab').hidden=!review;$('review').hidden=review;$('awareness').hidden=review;$('heading').hidden=!review;$('dashboard').hidden=!review;$('report').hidden=review;$('heading').textContent=review?'Review reports':'Report a violation';$('review').classList.toggle('active',review);$('newTab').classList.toggle('active',!review)}
@@ -169,7 +150,7 @@ $('day').onchange=$('filter').onchange=render
 function render(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];matches=rows.filter(r=>r.when.startsWith($('day').value)&&(!$('filter').value||r.area===$('filter').value));$('list').replaceChildren();$('zip').disabled=$('csv').disabled=!matches.length;$('count').textContent=matches.length?matches.length+' matching · '+matches.filter(r=>r.status==='Pending').length+' pending':'No matching reports. Add a sample report or change filters.'
 for(let r of matches){let card=document.createElement('article');card.innerHTML='<h4></h4><h2></h2><p></p><div class=row><select aria-label="Review status"><option>Pending</option><option>Reviewed</option><option>Needs evidence</option></select><button>Complaint</button></div><details><summary>View evidence</summary></details>'
 let [ref,title,info,controls,details]=card.children;ref.textContent=r.id;title.textContent=r.kind+' · '+r.area;info.textContent=[r.plate,r.land,r.gps,(r.source||'Incident')+' '+r.when.replace('T',' ')+' IST','Saved '+r.saved.replace('T',' ')+' IST',r.sync?syncLabel(r.sync):''].filter(Boolean).join(' · ')
-let [status,btn]=controls.children;status.value=r.status;status.onchange=async()=>{let next={...r,status:status.value};try{await storage('put',next);Object.assign(r,next);render()}catch{status.value=r.status;alertBox('Status could not be saved.')}};btn.onclick=()=>complaint(r);details.ontoggle=()=>{if(details.open&&details.children.length===1){let url=URL.createObjectURL(r.file),a=document.createElement('a');urls.push(url);a.href=url;a.download=r.name;a.textContent='Download '+r.name;let w=mediaWrap(r.file,url);if(r.gps){let t=document.createElement('div');t.className='geoTag';t.textContent='Current device coordinates: '+r.gps+' · not proof of where the photo was taken';if(r.land)t.textContent=r.land+'\n'+t.textContent;w.append(t)}details.append(w,a)}};$('list').append(card)}}
+let [status,btn]=controls.children;status.value=r.status;status.onchange=async()=>{let next={...r,status:status.value};try{await storage('put',next);Object.assign(r,next);render()}catch{status.value=r.status;alertBox('Status could not be saved.')}};btn.onclick=()=>complaint(r);details.ontoggle=()=>{if(details.open&&details.children.length===1){let url=URL.createObjectURL(r.file),a=document.createElement('a');urls.push(url);a.href=url;a.download=r.name;a.textContent='Download '+r.name;let w=mediaWrap(r.file,url);if(r.gps){let t=document.createElement('div');t.className='geoTag';t.textContent='Current device coordinates: '+r.gps+' · not proof of where the photo was taken';w.append(t)}details.append(w,a)}};$('list').append(card)}}
 function download(blob,ext){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='TrafficEye-'+($('day').value||'all')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function filename(r){return r.id+'_'+r.name.replace(/[\\/:*?"<>|]/g,'_')}
 $('csv').onclick=()=>{let data=[['ID','Violation','Evidence time IST','Time basis','Saved IST','District','Landmark','Coordinates','Vehicle','Status','Original filename','ZIP entry'],...matches.map(r=>[r.id,r.kind,r.when,r.source||"Incident",r.saved,r.area,r.land,r.gps,r.plate,r.status,r.name,filename(r)])];download(new Blob(['\ufeff'+data.map(row=>row.map(v=>'"'+(/^\s*[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'csv')}
@@ -345,7 +326,7 @@ function ownerCard(r){
   function ln(label,val){if(val===undefined||val===null||val==='')return; const d=document.createElement('div'); const b=document.createElement('b'); b.textContent=label+': '; d.append(b,document.createTextNode(String(val))); meta.append(d);}
   ln('Violation',r.kind);
   ln('Vehicle number',r.plate||'—');
-  ln('District',r.area);ln('Device area',r.landmark);
+  ln('District',r.area+(r.landmark?(', '+r.landmark):''));
   ln('When (IST)',r.when_ist?String(r.when_ist).replace('T',' '):'');
   ln('Received (IST)',ownerFmt(r.created_at));
   if(r.gps){
