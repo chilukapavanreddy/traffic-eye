@@ -19,7 +19,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 .oAuditBox{font-size:12px;font-family:ui-monospace,monospace;margin-top:4px;word-break:break-word}
 #ownerLogin{max-width:420px}
 </style><div class=bar><div>Telangana · 33 districts <span>English</span></div></div><header><svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#006e61"/><path d="M4 20Q20 -1 36 20Q20 41 4 20" fill="white"/><circle cx="20" cy="20" r="8" fill="#103347"/><circle cx="22" cy="18" r="3" fill="#83efd1"/></svg><strong>Traffic Eye<span>Citizen road safety portal</span></strong><button id=review>My reports</button><button hidden id=newTab>New report</button><button id=ownerTab>Owner</button></header>
-<div class=links id=links><div><a href="#report">Report</a><a href="#tips">Road safety</a><a href="#guide">Evidence</a><a href="#faq">FAQs</a></div></div><main><div class=portal id=portal><form id=report><h2 class=title>Report a traffic violation</h2><div class=warning>Never capture while driving. Use sample media only.</div>
+<div class=links id=links><div><a href="#report">Report</a><a href="#tips">Road safety</a><a href="#guide">Evidence</a><a href="#faq">FAQs</a></div></div><main><div class=portal id=portal><form id=report><h2 class=title>Report a traffic violation</h2><div class=warning>Never capture while driving. Use sample media only. Selecting a file requests your current location.</div>
 <div class=hero><b>TELANGANA · LOCAL DEMO</b>
 <div id=preview></div><div id=stamp></div>
 <button type=button id=shoot><svg viewBox="0 0 48 48" stroke="currentColor" stroke-width="3" fill="none"><path d="M6 14H14L18 8H30L34 14H42Q45 14 45 18V37Q45 40 41 40H7Q3 40 3 36V18Q3 14 6 14Z"/><circle cx="24" cy="26" r="9"/></svg><span id=action>Open camera</span></button>
@@ -42,7 +42,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 <div class=lower><article id=guide><h2>What should the evidence show?</h2><p><strong>Wrong-side driving</strong>Include the vehicle and a road arrow or sign showing the permitted direction.</p><p><strong>Red light violation</strong>A video should show the red signal and the vehicle crossing the stop line in one continuous shot.</p><p><strong>Illegal parking</strong>Show the parked vehicle and the nearby restriction in the same frame.</p><p><strong>No helmet</strong>Show the rider or passenger and the vehicle. Never follow someone to get a closer shot.</p></article>
 <article id=faq><h2>Frequently asked questions</h2>
 <details open><summary>Will this report generate a challan?</summary><p>No. This demo saves sample reports locally and syncs them to the server. It does not contact the police or issue fines.</p></details>
-<details><summary>How do I add the required coordinates?</summary><p>Choose the district, tap Add GPS location and allow location access. Hyderabad is selected by default. Coordinates show your current position, which may differ from where a file was recorded.</p></details>
+<details><summary>How do I add the required coordinates?</summary><p>After selecting a photo or video, allow location access if prompted. If coordinates do not appear, tap Add GPS location. Hyderabad is selected by default. Coordinates show your current position, which may differ from where a file was recorded.</p></details>
 <details><summary>Why does the photo show a time?</summary><p>The preview shows when your browser received the photo in Indian Standard Time. Gallery files show the time added, which may differ from the incident time. The original file stays unchanged.</p></details>
 <details><summary>How do I download my records?</summary><p>Open My reports and filter by date and district. Download the CSV for report details and the ZIP for original media. Clearing browser data can erase saved reports.</p></details>
 <details><summary>Where can I check an existing challan?</summary><p>Use the separate <a href="https://echallan.tspolice.gov.in/publicview/">Telangana Police e-Challan portal</a>. Traffic Eye has no connection to your challan records.</p></details></article></div></div>
@@ -98,12 +98,30 @@ function stamp(){ $('stamp').textContent=source+' · '+when.replace('T',' ')+' I
 function media(f,url){let el=document.createElement(f.type.startsWith('video/')?'video':'img');el.controls=true;el.playsInline=true;el.onerror=()=>el.replaceWith('Preview unavailable for this format. Original retained.');el.src=url;return el}
 function mediaWrap(f,url){let w=document.createElement('div');w.className='mediaBox';w.append(media(f,url));return w}
 $('shoot').onclick=()=>$('camera').click();$('browse').onclick=()=>$('gallery').click()
-$('gallery').onchange=$('camera').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;if(!/^(image|video)\//.test(f.type)||!f.size||f.size>100000000)return alertBox('Choose a nonempty photo or video up to 100 MB.');generation++;gps();file=f;source=e.target.id==='camera'?'Captured':'Added';when=ist();stamp();URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(f);$('preview').replaceChildren(mediaWrap(f,previewUrl));$('details').hidden=false;$('action').textContent='Retake photo';$('geo').disabled=false}
+$('gallery').onchange=$('camera').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;if(!/^(image|video)\//.test(f.type)||!f.size||f.size>100000000)return alertBox('Choose a nonempty photo or video up to 100 MB.');generation++;gps();file=f;source=e.target.id==='camera'?'Captured':'Added';when=ist();stamp();URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(f);$('preview').replaceChildren(mediaWrap(f,previewUrl));$('details').hidden=false;$('action').textContent='Retake photo';requestLocation()}
 function gps(s=''){if(!s)geoSeq++;locationText=s;$('geo').textContent=s?'Remove coordinates':'Add GPS location (required)';stamp();drawGeo()}
 function geoTag(){let t=document.createElement('div');t.className='geoTag';t.textContent='Current device coordinates: '+locationText+' · not proof of where the photo was taken';return t}
 function drawGeo(){let p=$('preview');p.querySelectorAll('.geoTag').forEach(x=>x.remove());let b=p.querySelector('.mediaBox');if(locationText&&b)b.append(geoTag())}
 function geoFailMessage(err){if(err&&err.code===1)return 'Location permission denied. Enable location for this site in your browser settings, then tap "Add GPS location".';return 'Location unavailable. Check Location Services and try again.'}
-function requestLocation(){if(!navigator.geolocation){alertBox('Location unavailable. Check Location Services and try again.');return}let key=++geoSeq;$('geo').disabled=true;$('geo').textContent='Finding location…';navigator.geolocation.getCurrentPosition(({coords:c})=>{if(key!==geoSeq)return;$('geo').disabled=false;gps(c.latitude.toFixed(5)+', '+c.longitude.toFixed(5))},(err)=>{if(key!==geoSeq)return;$('geo').disabled=false;gps();alertBox(geoFailMessage(err))},{enableHighAccuracy:true,timeout:8000,maximumAge:0})}
+function requestLocation(){
+  const key=++geoSeq,deadline=setTimeout(()=>fail(),15000)
+  $('geo').textContent='Add GPS location (required)'
+  stamp();$('stamp').textContent+=' · Requesting location…'
+  function fail(err){
+    clearTimeout(deadline)
+    if(key!==geoSeq)return
+    gps()
+    $('stamp').textContent+=' · '+geoFailMessage(err)
+  }
+  try{
+    if(!navigator.geolocation)return fail()
+    navigator.geolocation.getCurrentPosition(({coords:c})=>{
+      clearTimeout(deadline)
+      if(key!==geoSeq)return
+      gps(c.latitude.toFixed(5)+', '+c.longitude.toFixed(5))
+    },fail,{enableHighAccuracy:true,timeout:10000,maximumAge:0})
+  }catch{fail()}
+}
 $('geo').onclick=()=>{if(locationText)return gps();requestLocation()}
 function complaint(r){$('notice').textContent='Saved locally · '+r.id+' · Not submitted';$('message').value=['DEMO ONLY — Telangana traffic complaint','Please review a possible violation of traffic rules.',r.kind,(r.source||'Incident')+' (IST): '+r.when.replace('T',' '),'Location: '+[r.area,r.land,r.gps].filter(Boolean).join(', '),r.plate?'Vehicle: '+r.plate:'','Evidence: '+r.name,'Reference: '+r.id].join('\n');$('modal').showModal()}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);$('notice').textContent='Copied to clipboard.'}catch{$('message').select();$('notice').textContent='Text selected. Use your device’s Copy command.'}}
