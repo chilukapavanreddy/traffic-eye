@@ -27,7 +27,7 @@ body{background:#f5f7fa;color:#17324d}header,main,.bar div,.links div{max-width:
 <input hidden type=file id=camera accept="image/*" capture=environment><input hidden type=file id=gallery accept="image/*,video/*">
 <div id=details hidden><label for=area>District · Telangana</label><select id=area></select>
 <label for=kind>Violation</label><select required id=kind><option value="">Select violation</option><option>Wrong-side driving</option><option>Red light violation</option><option>Illegal parking</option><option>No helmet</option></select>
-<div id=geoStatus role=status style="margin-top:8px;font-size:14px"></div><button type=button id=geo>Retry GPS location</button>
+<div id=geoStatus role=status style="margin-top:8px;font-size:14px"></div><button type=button id=geo>Get location</button>
 <button class="primary wide" id=save>Submit report</button></div>
 <small style="display:block;margin:10px 0 0">Reports, evidence and coordinates are saved here and uploaded for owner review. Use sample data only.</small></div></form>
 <div id=awareness><h2 class=title>Road safety campaigns</h2><div id=poster>
@@ -94,52 +94,62 @@ for(let i=0;i<6;i++)controls[i].onclick=()=>slide(i)
 $('pause').onclick=()=>{paused=!paused;mark()};poster.onscroll=mark;mark()
 setInterval(()=>{if(!paused&&!document.hidden&&poster.clientWidth&&!poster.matches(':hover'))slide((index+1)%6)},6500)
 let when='',source='',generation=0,geoSeq=0
-let locating=false,geoTimer
+let locating=false,geoTimer,geoDeadline=0,manualGPS=false
 function stamp(){ $('stamp').textContent=source+' · '+when.replace('T',' ')+' IST'+(locationText?' | current device coordinates: '+locationText+' (not proof of photo location)':'') }
 function media(f,url){let el=document.createElement(f.type.startsWith('video/')?'video':'img');el.controls=true;el.playsInline=true;el.onerror=()=>el.replaceWith('Preview unavailable for this format. Original retained.');el.src=url;return el}
 function mediaWrap(f,url){let w=document.createElement('div');w.className='mediaBox';w.append(media(f,url));return w}
 $('shoot').onclick=()=>$('camera').click();$('browse').onclick=()=>$('gallery').click()
 $('gallery').onchange=$('camera').onchange=e=>{let f=e.target.files[0];e.target.value='';if(!f)return;if(!/^(image|video)\//.test(f.type)||!f.size||f.size>100000000)return alertBox('Choose a nonempty photo or video up to 100 MB.');generation++;gps();file=f;source=e.target.id==='camera'?'Captured':'Added';when=ist();stamp();URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(f);$('preview').replaceChildren(mediaWrap(f,previewUrl));$('details').hidden=false;$('action').textContent='Retake photo';requestLocation()}
-function gps(s=''){if(!s){clearTimeout(geoTimer);geoSeq++;locating=false;$('geoStatus').textContent=''}locationText=s;$('geo').textContent=s?'Remove coordinates':'Retry GPS location';stamp();drawGeo()}
+function gps(s=''){if(!s){clearTimeout(geoTimer);geoSeq++;locating=false;$('geoStatus').textContent=''}locationText=s;$('geo').textContent=s?'Remove coordinates':'Get location';stamp();drawGeo()}
 function geoTag(){let t=document.createElement('div');t.className='geoTag';t.textContent='Current device coordinates: '+locationText+' · not proof of where the photo was taken';return t}
 function drawGeo(){let p=$('preview');p.querySelectorAll('.geoTag').forEach(x=>x.remove());let b=p.querySelector('.mediaBox');if(locationText&&b)b.append(geoTag())}
-function requestLocation(){
+function expireGPS(){
+  if(!locating||Date.now()<geoDeadline)return
   gps()
-  const key=++geoSeq,notice=$('geoStatus')
+  $('geoStatus').textContent='Location timed out. Tap Get location to try again.'
+  $('geo').textContent='Get location'
+}
+function requestLocation(manual=false){
+  gps()
+  const key=++geoSeq,notice=$('geoStatus'),button=$('geo')
+  manualGPS=manual
   locating=true
-  notice.textContent='Finding location… If no prompt appears, tap Retry GPS location.'
+  button.textContent=manual?'Try location again':'Get location'
+  notice.textContent=manual?'Allow location access if asked. Trying for up to 15 seconds.':'Waiting for location. If no prompt appears, tap Get location.'
   function fail(err){
     if(key!==geoSeq||!locating)return
     gps()
-    notice.textContent=err?.code===1?'Location blocked. Allow location for this site in your browser settings, then retry.':'No location received. Check Location Services and your browser permissions, then retry.'
+    button.textContent='Get location'
+    notice.textContent=err?.code===1?'Location blocked. In Safari, open Page Menu → Website Settings → Location → Allow. Then tap Get location.':err?.code===3?'Location timed out. Tap Get location to try again.':'No location received. Check Settings → Privacy & Security → Location Services, then tap Get location.'
   }
-  if(!navigator.geolocation)return fail()
   function found({coords:c}){
     if(key!==geoSeq||!locating)return
+    if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude))return fail()
     clearTimeout(geoTimer)
     locating=false
-    const point=c.latitude.toFixed(5)+', '+c.longitude.toFixed(5)
-    gps(point)
-    notice.textContent='Coordinates ready.'
+    gps(c.latitude.toFixed(5)+', '+c.longitude.toFixed(5))
+    notice.textContent='Coordinates ready. Tap Submit report.'
   }
-  function attempt(precise){
-    if(key!==geoSeq||!locating)return
-    const retry=err=>{
-      if(key!==geoSeq||!locating)return
-      if(!precise||err?.code===1)return fail(err)
-      notice.textContent='Still finding location. Trying standard accuracy…'
-      attempt(false)
-    }
-    try{navigator.geolocation.getCurrentPosition(found,retry,{enableHighAccuracy:precise,timeout:precise?7000:5000,maximumAge:0})}catch{fail()}
-  }
-  geoTimer=setTimeout(()=>fail(),15000)
-  attempt(true)
+  const limit=manual?15000:8000
+  geoDeadline=Date.now()+limit
+  geoTimer=setTimeout(()=>fail({code:3}),limit)
+  try{
+    if(!navigator.geolocation)return fail()
+    navigator.geolocation.getCurrentPosition(found,fail,{enableHighAccuracy:!manual,timeout:limit,maximumAge:0})
+  }catch{fail()}
 }
-$('geo').onclick=()=>{if(locationText)return gps();requestLocation()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireGPS()})
+window.addEventListener('pageshow',expireGPS)
+$('geo').onclick=()=>{if(locationText)return gps();requestLocation(true)}
 function complaint(r){$('notice').textContent='Saved locally · '+r.id+' · Not submitted';$('message').value=['DEMO ONLY — Telangana traffic complaint','Please review a possible violation of traffic rules.',r.kind,(r.source||'Incident')+' (IST): '+r.when.replace('T',' '),'Location: '+[r.area,r.land,r.gps].filter(Boolean).join(', '),r.plate?'Vehicle: '+r.plate:'','Evidence: '+r.name,'Reference: '+r.id].join('\n');$('modal').showModal()}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);$('notice').textContent='Copied to clipboard.'}catch{$('message').select();$('notice').textContent='Text selected. Use your device’s Copy command.'}}
 $('closeBtn').onclick=()=>$('modal').close()
-$('report').onsubmit=async e=>{e.preventDefault();if(!file)return alertBox('Choose a photo first.');if(!locationText)return alertBox(locating?'Finding location. Please wait.':'GPS is required. Tap Retry GPS location.')
+$('report').onsubmit=async e=>{e.preventDefault();if(!file)return alertBox('Choose a photo first.');if(!locationText){
+  expireGPS()
+  if(!locating||!manualGPS)requestLocation(true)
+  $('geoStatus').scrollIntoView({block:'center'})
+  return
+}
 let r={id:'TE-'+Date.now(),kind:$('kind').value,when,source,saved:ist(),area:$('area').value,land:'',gps:locationText,plate:'',status:'Pending',name:file.name,file}
 $('save').disabled=true
 try{try{await storage('add',r)}catch{alertBox('Could not save. Check browser storage or try a smaller file.');return}let sync={state:'local',report:'none',media:'none',at:ist()},syncStored=false;try{sync=await syncReport(r);if(sync.state!=='local'){try{await storage('put',{...r,sync});syncStored=true}catch(e){syncStored=false}}}catch(e){sync={state:'unknown',report:'unknown',media:'none',at:ist(),reason:'unexpected'}}try{$('report').reset();generation++;gps();file=null;URL.revokeObjectURL(previewUrl);$('preview').replaceChildren();$('details').hidden=true;$('action').textContent='Open camera';$('day').value=r.when.slice(0,10);$('filter').value=''}catch(e){}let msg=syncMessage(sync,r.area);if(sync.state!=='local'&&!syncStored)msg+=' \u00b7 sync status could not be recorded locally';alertBox(msg)}finally{$('save').disabled=false}}
